@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#dfff00">
+<title>Hypnotize Me Baby</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--fluo:#dfff00;--vert:#39ff14;--encre:#0d0d0d;--brun:#26110f;--os:#f7ece4;--signal:#2b2bff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--encre);color:var(--os);font-family:"Bricolage Grotesque",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--signal);outline-offset:3px}
+
+/* ===== AR STAGE (camera + prosthesis) ===== */
+#stage{position:fixed;inset:0;transform:scaleX(-1);background:#000;touch-action:none}
+#video,#gl{position:absolute;inset:0;width:100%;height:100%}
+#video{object-fit:cover;transition:filter .4s ease}
+body.night #video{filter:brightness(.26) contrast(1.22) saturate(.75)}
+
+/* ===== HOME PAGE ===== */
+#start{position:fixed;inset:0;z-index:10;background:radial-gradient(circle at 50% 50%,#eaff38 0%,var(--fluo) 65%,#c8eb00 100%);color:var(--encre);overflow:hidden;transition:opacity .45s cubic-bezier(.16,1,.3,1),visibility .45s}
+#start.hidden{opacity:0;visibility:hidden;pointer-events:none}
+#start::before{content:"";position:absolute;inset:0;background-image:linear-gradient(to right,rgba(13,13,13,.06) 1px,transparent 1px),linear-gradient(to bottom,rgba(13,13,13,.06) 1px,transparent 1px);background-size:48px 48px;pointer-events:none;z-index:1}
+#head-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2;display:block}
+.brand-header{position:absolute;top:max(22px,env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));z-index:4;pointer-events:none;user-select:none}
+.brand-header h1{font-weight:800;font-size:clamp(2.8rem,8.5vw,6.8rem);line-height:.84;letter-spacing:-.05em;text-transform:uppercase;color:var(--encre);font-variation-settings:"opsz" 96}
+.brand-meta{margin-top:12px;font-family:"Space Mono",monospace;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;display:inline-flex;align-items:center;gap:8px;background:var(--encre);color:var(--fluo);padding:4px 10px}
+
+#choices{position:absolute;inset:0;z-index:4;pointer-events:none}
+.choice{pointer-events:auto;position:absolute;background:var(--encre);color:var(--fluo);padding:14px 24px;font-weight:800;font-size:clamp(1rem,2.2vw,1.45rem);letter-spacing:-.02em;text-transform:uppercase;border:2px solid var(--encre);box-shadow:6px 6px 0 rgba(13,13,13,.22);transition:transform .22s cubic-bezier(.2,.9,.3,1),background .2s,color .2s,box-shadow .2s;display:flex;align-items:center;gap:10px}
+.choice .code{font-family:"Space Mono",monospace;font-size:.7rem;font-weight:400;opacity:.7;border:1px solid currentColor;padding:1px 5px}
+.choice:hover{background:var(--fluo);color:var(--encre);transform:translate(-3px,-3px) scale(1.04);box-shadow:9px 9px 0 var(--encre)}
+.choice:active{transform:translate(2px,2px) scale(.98);box-shadow:2px 2px 0 var(--encre)}
+.choice[data-m="earR"]{top:46%;left:clamp(20px,11vw,16%);transform:rotate(-3deg)}
+.choice[data-m="earR"]:hover{transform:rotate(-1deg) translate(-3px,-3px) scale(1.04)}
+.choice[data-m="earL"]{top:38%;right:clamp(20px,11vw,16%);transform:rotate(3deg)}
+.choice[data-m="earL"]:hover{transform:rotate(1deg) translate(-3px,-3px) scale(1.04)}
+.choice[data-m="nose"]{bottom:clamp(44px,11vh,14%);left:clamp(28px,22vw,28%);transform:rotate(2deg)}
+.choice[data-m="nose"]:hover{transform:rotate(0) translate(-3px,-3px) scale(1.04)}
+.choice[data-m="eyes"]{bottom:clamp(68px,15vh,19%);right:clamp(28px,21vw,27%);transform:rotate(-2.5deg)}
+.choice[data-m="eyes"]:hover{transform:rotate(0) translate(-3px,-3px) scale(1.04)}
+@media (max-width:720px){
+  .choice{padding:11px 15px;font-size:.95rem}
+  .choice[data-m="earR"]{top:auto;bottom:21%;left:16px}
+  .choice[data-m="earL"]{top:auto;bottom:23%;right:16px}
+  .choice[data-m="nose"]{bottom:max(24px,env(safe-area-inset-bottom));left:22px}
+  .choice[data-m="eyes"]{bottom:calc(max(24px,env(safe-area-inset-bottom)) + 10px);right:22px}
+}
+#err{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;background:#7a0016;color:#fff;padding:6px 14px;font-size:.85rem;font-weight:600;display:none;white-space:nowrap}
+#err:not(:empty){display:block}
+
+/* ===== ACTION PAGES UI ===== */
+#change,#night{position:fixed;top:max(16px,env(safe-area-inset-top));z-index:5;display:none;padding:10px 16px;border-radius:999px;background:rgba(38,17,15,.68);font-weight:500;font-size:.95rem;backdrop-filter:blur(6px);transition:background .3s,color .3s,box-shadow .3s}
+#change{left:16px}
+#night{right:16px}
+#night[aria-pressed="true"]{background:var(--os);color:var(--brun);box-shadow:0 0 18px rgba(255,255,255,.55)}
+#loading{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:rgba(13,13,13,.85);color:var(--fluo);font-weight:600;font-size:1.1rem;text-align:center;padding:24px}
+#hud{position:fixed;left:0;right:0;bottom:0;z-index:5;display:none;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px max(20px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(38,17,15,.55))}
+#swatches{display:flex;gap:10px}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px rgba(247,236,228,.55)}
+.sw[aria-pressed="true"]{border-color:var(--os);box-shadow:0 0 0 3px var(--signal)}
+#shot{width:76px;height:76px;border-radius:50%;background:var(--os);border:6px solid var(--brun);box-shadow:0 0 0 3px var(--os)}
+#shot:active{transform:scale(.92)}
+#gear{width:44px;height:44px;border-radius:50%;background:rgba(247,236,228,.16);font-size:1.2rem}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:8;transition:opacity .35s}
+#flash.on{opacity:.85;transition:none}
+#panel{position:fixed;left:12px;right:12px;bottom:calc(120px + env(safe-area-inset-bottom));z-index:6;display:none;background:rgba(38,17,15,.88);border-radius:20px;padding:16px 18px;backdrop-filter:blur(10px);max-width:460px;margin:0 auto;max-height:52vh;overflow:auto}
+#panel label{display:grid;grid-template-columns:108px 1fr 44px;align-items:center;gap:10px;font-size:.88rem;padding:5px 0}
+#panel output{text-align:right;font-variant-numeric:tabular-nums;opacity:.8}
+#panel input[type=range]{width:100%;accent-color:var(--signal)}
+#panel .row{display:flex;gap:10px;margin-top:10px}
+#panel .row button{flex:1;padding:10px;border-radius:12px;background:rgba(247,236,228,.14);font-weight:500}
+@media (prefers-reduced-motion:reduce){.choice:active,#shot:active{transform:none}}
+</style>
+</head>
+<body>
+
+<!-- AR stage: one single camera stream, hidden behind the home page until a prosthesis is chosen -->
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="gl"></canvas>
+</div>
+
+<!-- Home page -->
+<section id="start">
+  <canvas id="head-canvas"></canvas>
+  <header class="brand-header">
+    <h1>Hypnotize<br>Me Baby</h1>
+    <div class="brand-meta"><span>COME CLOSER // SELECT MODULE</span></div>
+  </header>
+  <nav id="choices" aria-label="Choose a prosthesis">
+    <button class="choice" type="button" data-m="earR"><span class="code">01</span> Right ear</button>
+    <button class="choice" type="button" data-m="earL"><span class="code">02</span> Left ear</button>
+    <button class="choice" type="button" data-m="nose"><span class="code">03</span> Nose</button>
+    <button class="choice" type="button" data-m="eyes"><span class="code">04</span> Eyes</button>
+  </nav>
+  <p id="err" role="alert"></p>
+</section>
+
+<!-- Action pages UI -->
+<button id="change" type="button">← Switch prosthesis</button>
+<button id="night" type="button" aria-pressed="false">Night mode</button>
+<div id="loading">Loading face tracking…</div>
+
+<div id="panel" aria-label="Prosthesis settings">
+  <label>Scale <input id="r-size" type="range" min="0.6" max="2.4" step="0.01" value="1.35"><output></output></label>
+  <label>Vertical (Y) <input id="r-up" type="range" min="-1" max="1.2" step="0.01" value="0.06"><output></output></label>
+  <label>Depth (Z) <input id="r-fwd" type="range" min="-1" max="1" step="0.01" value="0"><output></output></label>
+  <label>Tilt (X) <input id="r-rx" type="range" min="-90" max="90" step="1" value="0"><output></output></label>
+  <label>Turn (Y) <input id="r-ry" type="range" min="-90" max="90" step="1" value="0"><output></output></label>
+  <label>Roll (Z) <input id="r-rz" type="range" min="-90" max="90" step="1" value="0"><output></output></label>
+  <label class="nose-only">Tip ball <input id="r-btn" type="range" min="0" max="1.8" step="0.05" value="1"><output></output></label>
+  <label>Smoothing <input id="r-smooth" type="range" min="0.3" max="3" step="0.1" value="1"><output></output></label>
+  <div class="row"><button id="reset" type="button">Reset</button><button id="copy" type="button">Copy settings</button></div>
+</div>
+
+<div id="hud">
+  <div id="swatches" role="group" aria-label="Prosthesis color">
+    <button class="sw" data-c="#ff2d95" data-shell="#161518" data-metal="#c9ced4" data-e="0.2" style="background:#ff2d95" aria-label="Black and neon pink" aria-pressed="true"></button>
+    <button class="sw" data-c="#39ff14" data-shell="#1a1c1a" data-metal="#52e838" data-e="0.3" style="background:#39ff14" aria-label="Neon green" aria-pressed="false"></button>
+    <button class="sw" data-c="#2b7fff" data-shell="#f2f0eb" data-metal="#4a8be8" data-e="0.2" style="background:#2b7fff" aria-label="Bone and blue" aria-pressed="false"></button>
+    <button class="sw" data-c="#ff6b1a" data-shell="#231916" data-metal="#d68b38" data-e="0.2" style="background:#ff6b1a" aria-label="Copper orange" aria-pressed="false"></button>
+  </div>
+  <button id="shot" type="button" aria-label="Take a photo"></button>
+  <button id="gear" type="button" aria-label="Adjust prosthesis">⚙</button>
+</div>
+<div id="flash"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import {FaceDetector, FaceLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $ = s => document.querySelector(s);
+const video = $('#video'), glCanvas = $('#gl'), startEl = $('#start');
+const homeVisible = () => !startEl.classList.contains('hidden');
+
+const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+let sharedFileset = null;
+async function getFileset() {
+  if (!sharedFileset) sharedFileset = await FilesetResolver.forVisionTasks(WASM);
+  return sharedFileset;
+}
+
+/* =========================================================
+   CAMERA: one HD stream shared by the home page and the AR pages
+   ========================================================= */
+let camStream = null;
+async function openCamera() {
+  if (camStream) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: {facingMode: 'user', width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 60}},
+      audio: false
+    });
+    video.srcObject = camStream;
+    await video.play();
+    return true;
+  } catch (e) {
+    camStream = null;
+    return false;
+  }
+}
+
+/* =========================================================
+   1. HOME PAGE: 3D HEAD THAT WATCHES YOU
+   ========================================================= */
+const headCanvas = $('#head-canvas');
+const hRenderer = new THREE.WebGLRenderer({canvas: headCanvas, alpha: true, antialias: true});
+hRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+hRenderer.setSize(innerWidth, innerHeight);
+const hScene = new THREE.Scene();
+const hCam = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.1, 100);
+hCam.position.set(0, 0.05, 6.2);
+hScene.add(new THREE.HemisphereLight(0xfff5eb, 0x3b2820, 0.85));
+const hKey = new THREE.DirectionalLight(0xffffff, 1.05); hKey.position.set(2.2, 3.2, 4.5); hScene.add(hKey);
+const hRim = new THREE.DirectionalLight(0xdfff00, 0.65); hRim.position.set(-3.5, -1.5, -2.5); hScene.add(hRim);
+
+// Face texture: skin, brows, lips and the graphic facial map (no text labels)
+function createFaceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 1024;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(512, 480, 60, 512, 512, 520);
+  grad.addColorStop(0, '#f2cbb6'); grad.addColorStop(0.55, '#dfa88e'); grad.addColorStop(1, '#b87c64');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
+
+  const addShadow = (x, y, rx, ry, alpha) => {
+    ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry);
+    const g = ctx.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+    g.addColorStop(0, `rgba(95,48,36,${alpha})`); g.addColorStop(1, 'rgba(95,48,36,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  };
+  addShadow(415, 445, 58, 38, 0.35); addShadow(609, 445, 58, 38, 0.35);
+  addShadow(512, 575, 42, 24, 0.28); addShadow(512, 715, 50, 22, 0.22);
+
+  ctx.strokeStyle = 'rgba(72,44,32,0.72)'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(355, 405); ctx.quadraticCurveTo(415, 378, 468, 398);
+  ctx.moveTo(669, 405); ctx.quadraticCurveTo(609, 378, 556, 398);
+  ctx.stroke();
+
+  const lipGrad = ctx.createLinearGradient(0, 635, 0, 685);
+  lipGrad.addColorStop(0, '#c26b63'); lipGrad.addColorStop(0.45, '#d67e76'); lipGrad.addColorStop(1, '#a84f48');
+  ctx.fillStyle = lipGrad;
+  ctx.beginPath();
+  ctx.moveTo(445, 658); ctx.quadraticCurveTo(485, 638, 512, 646);
+  ctx.quadraticCurveTo(539, 638, 579, 658); ctx.quadraticCurveTo(512, 692, 445, 658);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(65,22,20,0.65)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(445, 658); ctx.quadraticCurveTo(512, 666, 579, 658); ctx.stroke();
+
+  // Facial map: lines and markers only
+  ctx.strokeStyle = 'rgba(15,15,15,0.85)'; ctx.fillStyle = 'rgba(15,15,15,0.9)'; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(512, 120); ctx.lineTo(512, 880);
+  ctx.moveTo(455, 150); ctx.quadraticCurveTo(512, 460, 495, 790);
+  ctx.moveTo(645, 160); ctx.quadraticCurveTo(525, 450, 450, 560);
+  ctx.moveTo(310, 475); ctx.quadraticCurveTo(512, 450, 714, 475);
+  ctx.moveTo(555, 560); ctx.quadraticCurveTo(630, 620, 680, 730);
+  ctx.stroke();
+  const markSquare = (x, y, s = 16) => ctx.strokeRect(x - s / 2, y - s / 2, s, s);
+  const markDot = (x, y, r = 6) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  markDot(485, 235, 7); markDot(496, 315, 6); markDot(502, 360, 6);
+  markSquare(410, 275); markSquare(445, 255); markSquare(405, 315);
+  markSquare(435, 355); markSquare(482, 425); markSquare(562, 385);
+  markSquare(420, 515); markSquare(435, 555); markSquare(432, 582);
+  markDot(522, 572, 7); markDot(592, 642, 6);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+const headGroup = new THREE.Group();
+hScene.add(headGroup);
+const headGeo = new THREE.SphereGeometry(1.35, 72, 72);
+const hPos = headGeo.attributes.position;
+const hv = new THREE.Vector3();
+for (let i = 0; i < hPos.count; i++) {
+  hv.fromBufferAttribute(hPos, i);
+  hv.y *= 1.28;
+  if (hv.y < 0) {
+    const jaw = Math.min(1, Math.abs(hv.y) / 1.7);
+    hv.x *= 1 - jaw * 0.28; hv.z *= 1 - jaw * 0.16;
+  }
+  if (hv.z > 0) {
+    const noseDist = Math.hypot(hv.x * 2.4, (hv.y + 0.08) * 1.6);
+    if (noseDist < 0.65) hv.z += Math.cos((noseDist / 0.65) * Math.PI * 0.5) * 0.34;
+    hv.z += Math.exp(-Math.pow((hv.y - 0.36) * 6, 2)) * 0.09;
+    const eL = Math.hypot((hv.x + 0.42) * 2.3, (hv.y - 0.2) * 2.8);
+    const eR = Math.hypot((hv.x - 0.42) * 2.3, (hv.y - 0.2) * 2.8);
+    if (eL < 0.55) hv.z -= Math.cos((eL / 0.55) * Math.PI * 0.5) * 0.16;
+    if (eR < 0.55) hv.z -= Math.cos((eR / 0.55) * Math.PI * 0.5) * 0.16;
+    const cL = Math.hypot((hv.x + 0.62) * 1.8, (hv.y + 0.08) * 1.8);
+    const cR = Math.hypot((hv.x - 0.62) * 1.8, (hv.y + 0.08) * 1.8);
+    if (cL < 0.7) hv.z += Math.cos((cL / 0.7) * Math.PI * 0.5) * 0.11;
+    if (cR < 0.7) hv.z += Math.cos((cR / 0.7) * Math.PI * 0.5) * 0.11;
+    const mD = Math.hypot(hv.x * 1.9, (hv.y + 0.56) * 3.4);
+    if (mD < 0.6) hv.z += Math.cos((mD / 0.6) * Math.PI * 0.5) * 0.12;
+  }
+  hPos.setXYZ(i, hv.x, hv.y, hv.z);
+}
+headGeo.computeVertexNormals();
+const headMat = new THREE.MeshStandardMaterial({map: createFaceTexture(), roughness: 0.48, metalness: 0.04});
+headGroup.add(new THREE.Mesh(headGeo, headMat));
+
+const hEarGeo = new THREE.SphereGeometry(0.26, 24, 24);
+hEarGeo.scale(0.35, 1.15, 0.65);
+const hEarL = new THREE.Mesh(hEarGeo, headMat); hEarL.position.set(-1.26, 0.05, -0.05); hEarL.rotation.z = 0.12;
+const hEarR = new THREE.Mesh(hEarGeo, headMat); hEarR.position.set(1.26, 0.05, -0.05); hEarR.rotation.z = -0.12;
+headGroup.add(hEarL, hEarR);
+
+// Eyes with pupils that dilate as you come closer
+const hEyeCanvas = document.createElement('canvas');
+hEyeCanvas.width = 512; hEyeCanvas.height = 512;
+const hEyeCtx = hEyeCanvas.getContext('2d');
+const hEyeTex = new THREE.CanvasTexture(hEyeCanvas);
+function drawHomeEye(pupilRadius = 26) {
+  const ctx = hEyeCtx;
+  ctx.fillStyle = '#f6f3ee'; ctx.fillRect(0, 0, 512, 512);
+  const cx = 256, cy = 256;
+  const ig = ctx.createRadialGradient(cx, cy, 12, cx, cy, 72);
+  ig.addColorStop(0, '#1c1917'); ig.addColorStop(0.45, '#475569'); ig.addColorStop(0.82, '#94a3b8'); ig.addColorStop(1, '#0f172a');
+  ctx.fillStyle = ig; ctx.beginPath(); ctx.arc(cx, cy, 72, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 1.4;
+  for (let a = 0; a < Math.PI * 2; a += 0.16) {
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22);
+    ctx.lineTo(cx + Math.cos(a) * 68, cy + Math.sin(a) * 68);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#050506'; ctx.beginPath(); ctx.arc(cx, cy, pupilRadius, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(cx - 18, cy - 18, 9.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 15, cy + 13, 4.2, 0, Math.PI * 2); ctx.fill();
+  hEyeTex.needsUpdate = true;
+}
+drawHomeEye(26);
+
+const hEyeBallMat = new THREE.MeshStandardMaterial({map: hEyeTex, roughness: 0.12, metalness: 0.05});
+const hEyeBallGeo = new THREE.SphereGeometry(0.22, 32, 32);
+hEyeBallGeo.rotateY(-Math.PI / 2);
+const eyelidMat = new THREE.MeshStandardMaterial({color: 0xc9937b, roughness: 0.55});
+const topLidGeo = new THREE.SphereGeometry(0.226, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+const botLidGeo = new THREE.SphereGeometry(0.225, 24, 16, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48);
+function createEyeAssembly(x) {
+  const socket = new THREE.Group();
+  socket.position.set(x, 0.21, 1.14);
+  const eyeball = new THREE.Mesh(hEyeBallGeo, hEyeBallMat);
+  const topLid = new THREE.Mesh(topLidGeo, eyelidMat);
+  const botLid = new THREE.Mesh(botLidGeo, eyelidMat);
+  socket.add(eyeball, topLid, botLid);
+  headGroup.add(socket);
+  return {eyeball, topLid, botLid};
+}
+const homeEyeL = createEyeAssembly(-0.42);
+const homeEyeR = createEyeAssembly(0.42);
+
+/* ---------- silent face tracking on the home page ---------- */
+let targetX = 0, targetY = 0, currentX = 0, currentY = 0;
+let targetProximity = 0.45, currentProximity = 0.45, lastPupilDrawn = -1;
+let homeTracking = 'initializing';
+let faceDetector = null, homeLoopOn = false, lastHomeT = -1;
+let blinkProgress = 0, isBlinking = false;
+
+async function ensureDetector() {
+  if (faceDetector) return true;
+  try {
+    const vision = await getFileset();
+    faceDetector = await FaceDetector.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      minDetectionConfidence: 0.45
+    });
+    return true;
+  } catch (e) { return false; }
+}
+
+async function initHomeTracking() {
+  const ok = await openCamera();
+  if (ok && await ensureDetector()) {
+    homeTracking = 'camera';
+    startHomeLoop();
+    preloadLandmarker().catch(() => {}); // warm up the AR tracker in the background
+  } else {
+    homeTracking = 'mouse';
+  }
+}
+
+addEventListener('pointermove', e => {
+  if (homeTracking !== 'mouse' || !homeVisible()) return;
+  const nx = (e.clientX / innerWidth) * 2 - 1, ny = (e.clientY / innerHeight) * 2 - 1;
+  targetX = Math.max(-1, Math.min(1, nx));
+  targetY = Math.max(-1, Math.min(1, ny));
+  targetProximity = Math.max(0.2, Math.min(1, 1 - Math.hypot(nx, ny) * 0.5));
+});
+
+function startHomeLoop() {
+  if (homeLoopOn) return;
+  homeLoopOn = true;
+  requestAnimationFrame(homeDetectLoop);
+}
+function homeDetectLoop() {
+  if (!homeVisible() || homeTracking !== 'camera') { homeLoopOn = false; return; }
+  if (faceDetector && video.readyState >= 2 && video.currentTime !== lastHomeT) {
+    lastHomeT = video.currentTime;
+    const res = faceDetector.detectForVideo(video, performance.now());
+    if (res.detections && res.detections.length) {
+      const box = res.detections[0].boundingBox;
+      const fx = box.originX + box.width / 2, fy = box.originY + box.height / 2;
+      const rawX = ((fx / video.videoWidth) - 0.5) * -2; // mirrored so the head looks straight at you
+      const rawY = ((fy / video.videoHeight) - 0.5) * 2;
+      targetX = Math.max(-1, Math.min(1, rawX * 1.45));
+      targetY = Math.max(-1, Math.min(1, rawY * 1.45));
+      const area = (box.width * box.height) / (video.videoWidth * video.videoHeight);
+      targetProximity = Math.max(0.15, Math.min(1, (area - 0.02) / 0.18));
+    }
+  }
+  requestAnimationFrame(homeDetectLoop);
+}
+
+function scheduleNextBlink() {
+  setTimeout(() => {
+    triggerBlink(() => {
+      if (Math.random() < 0.22) setTimeout(() => triggerBlink(scheduleNextBlink), 180);
+      else scheduleNextBlink();
+    });
+  }, 2500 + Math.random() * 4000);
+}
+function triggerBlink(onComplete) {
+  if (isBlinking) { if (onComplete) onComplete(); return; }
+  isBlinking = true;
+  const duration = 150, t0 = performance.now();
+  function step(now) {
+    const el = now - t0;
+    if (el < duration) { blinkProgress = Math.sin((el / duration) * Math.PI / 2); requestAnimationFrame(step); }
+    else if (el < duration * 2.2) { blinkProgress = Math.max(0, 1 - (el - duration) / (duration * 1.2)); requestAnimationFrame(step); }
+    else { blinkProgress = 0; isBlinking = false; if (onComplete) onComplete(); }
+  }
+  requestAnimationFrame(step);
+}
+
+function renderHomeHead(now) {
+  requestAnimationFrame(renderHomeHead);
+  if (!homeVisible()) return;
+  currentX += (targetX - currentX) * 0.085;
+  currentY += (targetY - currentY) * 0.085;
+  currentProximity += (targetProximity - currentProximity) * 0.05;
+
+  const pupilPx = Math.round(21 + currentProximity * 16);
+  if (pupilPx !== lastPupilDrawn) { lastPupilDrawn = pupilPx; drawHomeEye(pupilPx); }
+
+  headGroup.position.y = Math.sin(now * 0.0016) * 0.06;
+  headGroup.position.x = currentX * 0.14;
+  headGroup.rotation.y = currentX * 0.32;
+  headGroup.rotation.x = currentY * 0.22;
+  headGroup.rotation.z = currentX * -0.04;
+
+  const yaw = currentX * 0.52, pitch = currentY * 0.38;
+  homeEyeL.eyeball.rotation.set(pitch, yaw, 0);
+  homeEyeR.eyeball.rotation.set(pitch, yaw, 0);
+
+  const squint = currentProximity * 0.18;
+  const topRot = -0.68 + squint + blinkProgress * 0.72;
+  const botRot = 0.65 - squint * 0.5 - blinkProgress * 0.65;
+  homeEyeL.topLid.rotation.x = topRot; homeEyeR.topLid.rotation.x = topRot;
+  homeEyeL.botLid.rotation.x = botRot; homeEyeR.botLid.rotation.x = botRot;
+
+  hRenderer.render(hScene, hCam);
+}
+
+/* =========================================================
+   2. ACTION PAGES: AR PROSTHESES
+   ========================================================= */
+const renderer = new THREE.WebGLRenderer({canvas: glCanvas, alpha: true, antialias: true, preserveDrawingBuffer: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const cam = new THREE.OrthographicCamera(0, 1, 1, 0, 0.1, 6000);
+cam.position.z = 3000;
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x8a6a5a, 1.05); scene.add(hemiLight);
+const keyLight = new THREE.DirectionalLight(0xffffff, 0.95); keyLight.position.set(0.4, 0.8, 1.2); scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0xdff5ff, 0.45); rimLight.position.set(-1, 0.2, -0.5); scene.add(rimLight);
+const glowLight = new THREE.PointLight(0xffffff, 0, 1400); scene.add(glowLight);
+
+function resize() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H, false);
+  cam.left = 0; cam.right = W; cam.top = H; cam.bottom = 0; cam.updateProjectionMatrix();
+  hRenderer.setSize(W, H);
+  hCam.aspect = W / H; hCam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- materials ---------- */
+const noseBodyMat = new THREE.MeshStandardMaterial({color: 0x161518, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide});
+const dotMat = new THREE.MeshStandardMaterial({color: 0xff2d95, emissive: 0xff2d95, emissiveIntensity: 0.2, roughness: 0.22});
+const ironEarMat = new THREE.MeshStandardMaterial({color: 0xc9ced4, emissive: 0x000000, emissiveIntensity: 0, metalness: 0.82, roughness: 0.24, side: THREE.DoubleSide});
+const wireWhiteMat = new THREE.MeshStandardMaterial({color: 0xf4f4f0, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.22});
+const steelWireMat = new THREE.MeshStandardMaterial({color: 0xd0d5da, emissive: 0x000000, emissiveIntensity: 0, metalness: 0.78, roughness: 0.26});
+const chromeOrbMat = new THREE.MeshStandardMaterial({color: 0xdce1e6, emissive: 0x000000, emissiveIntensity: 0, metalness: 0.92, roughness: 0.14});
+const pcbBlueMat = new THREE.MeshStandardMaterial({color: 0x164ea6, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.4, metalness: 0.2});
+const pinSilverMat = new THREE.MeshStandardMaterial({color: 0xe2e6ea, metalness: 0.85, roughness: 0.2});
+
+function makeWire(pts, radius, mat, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), closed);
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(24, pts.length * 8), radius, 10, closed), mat);
+}
+
+/* ---------- nose ---------- */
+const noseGroup = new THREE.Group();
+const nosePivot = new THREE.Group();
+const noseGeo = new THREE.SphereGeometry(0.64, 48, 40);
+const nPos = noseGeo.attributes.position;
+for (let i = 0; i < nPos.count; i++) {
+  let x = nPos.getX(i), y = nPos.getY(i), z = nPos.getZ(i);
+  const yn = y / 0.64;
+  const clampedY = Math.min(0.84, yn);
+  y = clampedY * 0.84 + 0.12;
+  const tDown = Math.max(0, (0.84 - clampedY) / 1.84);
+  const halfWidth = 0.16 + 0.46 * Math.pow(tDown, 1.38);
+  x = (x / 0.64) * halfWidth;
+  if (z > 0) {
+    const zn = z / 0.64;
+    const ridgeLine = 0.14 + 0.46 * Math.pow(tDown, 1.08);
+    const underTuck = clampedY < -0.58 ? Math.pow((-0.58 - clampedY) / 0.42, 1.5) * 0.34 : 0;
+    const latRatio = Math.min(1, Math.abs(x) / Math.max(0.05, halfWidth));
+    const latProfile = Math.cos(latRatio * Math.PI * 0.46);
+    const nostrilWing = Math.exp(-Math.pow((clampedY + 0.68) / 0.22, 2)) * Math.exp(-Math.pow((Math.abs(x) - halfWidth * 0.68) / 0.16, 2)) * 0.11;
+    z = zn * (ridgeLine * latProfile - underTuck) + nostrilWing;
+  } else {
+    z *= 0.22;
+  }
+  nPos.setXYZ(i, x, y, z);
+}
+noseGeo.computeVertexNormals();
+nosePivot.add(new THREE.Mesh(noseGeo, noseBodyMat));
+const bridgeSlot = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.085, 0.04), new THREE.MeshStandardMaterial({color: 0xd9b39c, roughness: 0.6}));
+bridgeSlot.position.set(0, 0.46, 0.25); bridgeSlot.rotation.x = -0.35;
+nosePivot.add(bridgeSlot);
+const button = new THREE.Group();
+button.position.set(0, -0.30, 0.54);
+const tipBall = new THREE.Mesh(new THREE.SphereGeometry(0.175, 28, 22), dotMat);
+tipBall.scale.set(1.02, 1.02, 0.85);
+button.add(tipBall);
+nosePivot.add(button);
+noseGroup.add(nosePivot);
+
+/* ---------- hybrid eyes: TFT screen + wire sculpture ---------- */
+const eyeCanvas = document.createElement('canvas');
+eyeCanvas.width = 256; eyeCanvas.height = 192;
+const eCtx = eyeCanvas.getContext('2d');
+const eyeTex = new THREE.CanvasTexture(eyeCanvas);
+let nightActive = false;
+
+function drawScreenEye(t) {
+  const w = 256, h = 192;
+  eCtx.fillStyle = nightActive ? '#26133a' : '#c8a798';
+  eCtx.fillRect(0, 0, w, h);
+  const grad = eCtx.createRadialGradient(w * 0.5, h * 0.5, 18, w * 0.5, h * 0.5, 115);
+  if (nightActive) { grad.addColorStop(0, '#6c2bd9'); grad.addColorStop(0.65, '#3b156e'); grad.addColorStop(1, '#190830'); }
+  else { grad.addColorStop(0, '#e6cfc3'); grad.addColorStop(0.65, '#b68e7e'); grad.addColorStop(1, '#7c5649'); }
+  eCtx.fillStyle = grad; eCtx.fillRect(0, 0, w, h);
+
+  const lookX = Math.sin(t * 1.4) * 14, lookY = Math.cos(t * 0.9) * 5;
+  const blinkPhase = (t * 0.35) % 1;
+  const lidOpen = blinkPhase > 0.94 ? Math.abs(blinkPhase - 0.97) / 0.03 : 1;
+
+  eCtx.save();
+  eCtx.beginPath();
+  eCtx.moveTo(32, h * 0.5);
+  eCtx.quadraticCurveTo(w * 0.5, h * 0.5 - 56 * lidOpen, w - 32, h * 0.5);
+  eCtx.quadraticCurveTo(w * 0.5, h * 0.5 + 52 * lidOpen, 32, h * 0.5);
+  eCtx.closePath(); eCtx.clip();
+  eCtx.fillStyle = nightActive ? '#e3c8ff' : '#edeae6'; eCtx.fillRect(0, 0, w, h);
+  const ix = w * 0.5 + lookX, iy = h * 0.5 + lookY;
+  const irisGrad = eCtx.createRadialGradient(ix, iy, 6, ix, iy, 34);
+  if (nightActive) { irisGrad.addColorStop(0, '#4c0099'); irisGrad.addColorStop(0.7, '#b829ff'); irisGrad.addColorStop(1, '#240046'); }
+  else { irisGrad.addColorStop(0, '#2a3d34'); irisGrad.addColorStop(0.7, '#587564'); irisGrad.addColorStop(1, '#1d2b24'); }
+  eCtx.fillStyle = irisGrad; eCtx.beginPath(); eCtx.arc(ix, iy, 34, 0, Math.PI * 2); eCtx.fill();
+  eCtx.fillStyle = '#090b0a'; eCtx.beginPath(); eCtx.arc(ix, iy, 14, 0, Math.PI * 2); eCtx.fill();
+  eCtx.fillStyle = 'rgba(255,255,255,0.85)'; eCtx.beginPath(); eCtx.arc(ix - 9, iy - 9, 5, 0, Math.PI * 2); eCtx.fill();
+  eCtx.fillStyle = 'rgba(40,20,18,0.28)'; eCtx.fillRect(0, 0, w, h * 0.5 - 24 * lidOpen);
+  eCtx.restore();
+
+  eCtx.strokeStyle = nightActive ? '#d580ff' : '#4e3229'; eCtx.lineWidth = 4;
+  eCtx.beginPath(); eCtx.moveTo(32, h * 0.5);
+  eCtx.quadraticCurveTo(w * 0.5, h * 0.5 - 56 * lidOpen, w - 32, h * 0.5); eCtx.stroke();
+  eCtx.fillStyle = 'rgba(15,25,40,0.08)';
+  for (let y = 0; y < h; y += 4) eCtx.fillRect(0, y, w, 1.5);
+  eyeTex.needsUpdate = true;
+}
+drawScreenEye(0);
+
+function buildHybridEyes() {
+  const g = new THREE.Group(), pivot = new THREE.Group();
+  const screenGroup = new THREE.Group();
+  screenGroup.position.set(-0.44, 0.02, 0.22); screenGroup.rotation.y = -0.14;
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.46, 0.03), pcbBlueMat);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.42, 0.036), new THREE.MeshStandardMaterial({color: 0x1a1c20, roughness: 0.4}));
+  bezel.position.x = 0.02;
+  const lcdPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.53, 0.38), new THREE.MeshBasicMaterial({map: eyeTex}));
+  lcdPlane.position.set(0.02, 0, 0.021);
+  for (let i = -5; i <= 5; i++) {
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.045, 8), pinSilverMat);
+    pin.rotation.x = Math.PI / 2; pin.position.set(-0.30, i * 0.035, 0.015);
+    screenGroup.add(pin);
+  }
+  [[-0.30, 0.19], [0.30, 0.19], [-0.30, -0.19], [0.30, -0.19]].forEach(c => {
+    const hole = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 8, 16), pinSilverMat);
+    hole.position.set(c[0], c[1], 0.018); screenGroup.add(hole);
+  });
+  screenGroup.add(pcb, bezel, lcdPlane);
+  pivot.add(screenGroup);
+
+  [0xd92b2b, 0xf28c18, 0x22a847, 0x2864d8, 0xf5f5f5].forEach((col, idx) => {
+    const off = (idx - 2) * 0.025;
+    pivot.add(makeWire([[-0.14 + off, 0.22, 0.22], [-0.08 + off, 0.38, 0.28], [0.02 + off, 0.32, 0.24], [0.04 + off, 0.14, 0.20]], 0.011, new THREE.MeshStandardMaterial({color: col, roughness: 0.4})));
+  });
+
+  const centerSpine = makeWire([[-0.02, 0.78, 0.16], [0.0, 0.36, 0.25], [0.01, 0.02, 0.30], [0.0, -0.46, 0.26], [-0.01, -0.82, 0.18]], 0.014, steelWireMat);
+  const orbitRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.014, 12, 44), steelWireMat);
+  orbitRing1.position.set(0.38, 0.04, 0.20); orbitRing1.rotation.y = 0.16;
+  const orbitRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.012, 12, 44), steelWireMat);
+  orbitRing2.position.set(0.42, 0.08, 0.16); orbitRing2.rotation.set(0.12, 0.22, -0.15);
+  const browSweep = makeWire([[0.0, 0.36, 0.25], [0.32, 0.48, 0.20], [0.68, 0.42, 0.06], [0.86, 0.12, -0.18]], 0.013, steelWireMat);
+  const cheekSweep = makeWire([[0.0, -0.46, 0.26], [0.34, -0.42, 0.18], [0.68, -0.18, 0.02], [0.86, 0.12, -0.18]], 0.013, steelWireMat);
+  const orbArmTop = makeWire([[0.06, 0.06, 0.26], [0.24, 0.05, 0.28], [0.36, 0.03, 0.27]], 0.013, steelWireMat);
+  const orbArmSide = makeWire([[0.36, 0.03, 0.27], [0.54, 0.07, 0.23], [0.74, 0.04, 0.12]], 0.013, steelWireMat);
+  const metalOrb = new THREE.Mesh(new THREE.SphereGeometry(0.135, 28, 22), chromeOrbMat);
+  metalOrb.position.set(0.36, 0.03, 0.27);
+  [[0.01, 0.04, 0.28], [0.0, 0.36, 0.25], [0.0, -0.46, 0.26]].forEach(k => {
+    const knot = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.011, 8, 16), steelWireMat);
+    knot.position.set(k[0], k[1], k[2]); knot.rotation.x = Math.PI / 2.4; pivot.add(knot);
+  });
+  pivot.add(centerSpine, orbitRing1, orbitRing2, browSweep, cheekSweep, orbArmTop, orbArmSide, metalOrb);
+  g.add(pivot); g.userData.pivot = pivot;
+  return g;
+}
+
+/* ---------- white ear plate (right ear) ---------- */
+function buildEarPlate() {
+  const g = new THREE.Group(), pivot = new THREE.Group();
+  const shape = new THREE.Shape();
+  const w = 0.68, h = 1.05;
+  shape.moveTo(-w, -h); shape.lineTo(w, -h); shape.lineTo(w, h); shape.lineTo(-w, h); shape.closePath();
+  const hole = new THREE.Path();
+  hole.moveTo(-0.22, 0.05); hole.lineTo(0.36, -0.08);
+  hole.quadraticCurveTo(0.44, 0.48, 0.12, 0.62); hole.quadraticCurveTo(-0.28, 0.56, -0.22, 0.05);
+  shape.holes.push(hole);
+  const plateGeo = new THREE.ExtrudeGeometry(shape, {depth: 0.05, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3});
+  const plateMesh = new THREE.Mesh(plateGeo, wireWhiteMat);
+  const lobeGeo = new THREE.SphereGeometry(0.32, 28, 22);
+  const lPos = lobeGeo.attributes.position;
+  for (let i = 0; i < lPos.count; i++) {
+    let x = lPos.getX(i), y = lPos.getY(i), z = lPos.getZ(i);
+    if (y > 0.06) y = 0.06;
+    x *= 0.92; y *= 1.35; z = z > 0 ? z * 0.52 : z * 0.1;
+    z -= Math.exp(-((x - 0.04) ** 2 + (y + 0.02) ** 2) / 0.035) * 0.12;
+    lPos.setXYZ(i, x, y, z);
+  }
+  lobeGeo.computeVertexNormals();
+  const lobeCup = new THREE.Mesh(lobeGeo, wireWhiteMat);
+  lobeCup.position.set(0.06, -0.06, 0.05); lobeCup.rotation.z = -0.18;
+  pivot.add(plateMesh, lobeCup);
+  pivot.rotation.set(0.08, -Math.PI / 2 + 0.25, 0.24);
+  g.add(pivot); g.userData.pivot = pivot;
+  return g;
+}
+
+/* ---------- molten iron shell (left ear) ---------- */
+function buildIronEarShell() {
+  const g = new THREE.Group(), pivot = new THREE.Group();
+  const s = new THREE.Shape();
+  s.moveTo(0.02, 0.68);
+  s.bezierCurveTo(-0.32, 0.72, -0.46, 0.35, -0.42, -0.02);
+  s.bezierCurveTo(-0.38, -0.38, -0.22, -0.74, 0.08, -0.76);
+  s.bezierCurveTo(0.24, -0.76, 0.28, -0.62, 0.22, -0.48);
+  s.bezierCurveTo(0.14, -0.36, 0.06, -0.34, -0.04, -0.24);
+  s.bezierCurveTo(-0.12, -0.12, -0.12, 0.16, -0.02, 0.28);
+  s.bezierCurveTo(0.08, 0.38, 0.18, 0.44, 0.16, 0.56);
+  s.bezierCurveTo(0.14, 0.65, 0.08, 0.68, 0.02, 0.68);
+  const cut = new THREE.Path();
+  cut.moveTo(-0.24, 0.36); cut.lineTo(-0.12, 0.44); cut.lineTo(-0.08, 0.28);
+  cut.lineTo(-0.16, 0.12); cut.lineTo(-0.22, -0.04); cut.lineTo(-0.28, 0.14); cut.closePath();
+  s.holes.push(cut);
+  const shellGeo = new THREE.ExtrudeGeometry(s, {depth: 0.12, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.038, bevelSegments: 4, curveSegments: 24});
+  const sPos = shellGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const x = sPos.getX(i), y = sPos.getY(i), z = sPos.getZ(i);
+    const bend = (x * x) * 0.25 + (y * y) * 0.12;
+    const molten = Math.sin(x * 19 + y * 15) * 0.016 + Math.cos(y * 23 - x * 14) * 0.014;
+    const lobeBulge = y < -0.3 ? Math.exp(-Math.pow((y + 0.55) / 0.22, 2)) * 0.04 : 0;
+    sPos.setXYZ(i, x + molten * 0.5, y + molten * 0.5, z - bend + molten + lobeBulge);
+  }
+  shellGeo.computeVertexNormals();
+  pivot.add(new THREE.Mesh(shellGeo, ironEarMat));
+  pivot.rotation.set(0.06, Math.PI / 2 - 0.28, -0.14);
+  g.add(pivot); g.userData.pivot = pivot;
+  return g;
+}
+
+const eyesGroup = buildHybridEyes();
+const earPlateGroup = buildEarPlate();
+const ironEarGroup = buildIronEarShell();
+
+/* ---------- night mode ---------- */
+let activeSwatch = {c: '#ff2d95', shell: '#161518', metal: '#c9ced4', e: 0.2};
+let mode = null;
+
+function updateNightGlow() {
+  document.body.classList.toggle('night', nightActive);
+  $('#night').setAttribute('aria-pressed', String(nightActive));
+  if (!nightActive) {
+    hemiLight.intensity = 1.05; keyLight.intensity = 0.95; rimLight.intensity = 0.45; glowLight.intensity = 0;
+    noseBodyMat.color.set(activeSwatch.shell); noseBodyMat.emissive.setHex(0x000000); noseBodyMat.emissiveIntensity = 0;
+    dotMat.color.set(activeSwatch.c); dotMat.emissive.set(activeSwatch.c); dotMat.emissiveIntensity = activeSwatch.e;
+    wireWhiteMat.color.setHex(0xf4f4f0); wireWhiteMat.emissive.setHex(0x000000); wireWhiteMat.emissiveIntensity = 0;
+    ironEarMat.color.set(activeSwatch.metal); ironEarMat.emissive.setHex(0x000000); ironEarMat.emissiveIntensity = 0;
+    steelWireMat.emissive.setHex(0x000000); steelWireMat.emissiveIntensity = 0;
+    chromeOrbMat.emissive.setHex(0x000000); chromeOrbMat.emissiveIntensity = 0;
+    pcbBlueMat.emissive.setHex(0x000000); pcbBlueMat.emissiveIntensity = 0;
+  } else {
+    hemiLight.intensity = 0.22; keyLight.intensity = 0.28; rimLight.intensity = 0.35; glowLight.intensity = 1.8;
+    noseBodyMat.color.setHex(0x143d0c); noseBodyMat.emissive.setHex(0x39ff14); noseBodyMat.emissiveIntensity = 0.85;
+    dotMat.color.setHex(0xb8ffaa); dotMat.emissive.setHex(0x39ff14); dotMat.emissiveIntensity = 1.3;
+    wireWhiteMat.color.setHex(0x88ccff); wireWhiteMat.emissive.setHex(0x1e90ff); wireWhiteMat.emissiveIntensity = 1.05;
+    ironEarMat.color.setHex(0xff9e44); ironEarMat.emissive.setHex(0xff6b00); ironEarMat.emissiveIntensity = 1.05;
+    steelWireMat.emissive.setHex(0xb829ff); steelWireMat.emissiveIntensity = 1.15;
+    chromeOrbMat.emissive.setHex(0x9d1aff); chromeOrbMat.emissiveIntensity = 0.95;
+    pcbBlueMat.emissive.setHex(0x7b1fa2); pcbBlueMat.emissiveIntensity = 0.85;
+    const modeColors = {nose: 0x39ff14, earR: 0x1e90ff, earL: 0xff6b00, eyes: 0xb829ff};
+    glowLight.color.setHex(modeColors[mode] || 0xffffff);
+  }
+}
+$('#night').onclick = () => { nightActive = !nightActive; updateNightGlow(); };
+
+/* ---------- settings ---------- */
+const DEF = {size: 1.35, up: 0.06, fwd: 0, rx: 0, ry: 0, rz: 0, btn: 1.0, smooth: 1};
+const S = {...DEF};
+const D2R = Math.PI / 180;
+function applySettings() {
+  const rot = [S.rx * D2R, S.ry * D2R, S.rz * D2R];
+  nosePivot.rotation.set(...rot);
+  eyesGroup.userData.pivot.rotation.set(...rot);
+  earPlateGroup.userData.pivot.rotation.set(0.08 + rot[0], -Math.PI / 2 + 0.25 + rot[1], 0.24 + rot[2]);
+  ironEarGroup.userData.pivot.rotation.set(0.06 + rot[0], Math.PI / 2 - 0.28 + rot[1], -0.14 + rot[2]);
+  button.visible = S.btn > 0.01;
+  button.scale.setScalar(Math.max(S.btn, 0.01));
+  for (const k in S) { const el = $('#r-' + k); el.value = S[k]; el.nextElementSibling.textContent = S[k]; }
+}
+for (const k in S) $('#r-' + k).addEventListener('input', e => { S[k] = +e.target.value; applySettings(); });
+$('#reset').onclick = () => { Object.assign(S, DEF); applySettings(); };
+$('#copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(S));
+    $('#copy').textContent = 'Copied';
+    setTimeout(() => $('#copy').textContent = 'Copy settings', 1200);
+  } catch (e) { prompt('Settings', JSON.stringify(S)); }
+};
+$('#gear').onclick = () => { const p = $('#panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
+applySettings();
+
+document.querySelectorAll('.sw').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.sw').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  b.setAttribute('aria-pressed', 'true');
+  activeSwatch = {c: b.dataset.c, shell: b.dataset.shell, metal: b.dataset.metal, e: +b.dataset.e};
+  if (!nightActive) updateNightGlow();
+});
+
+/* ---------- One Euro filter ---------- */
+const alphaOf = (cut, dt) => { const tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); };
+class OneEuro {
+  constructor(minCut, beta) { this.minCut = minCut; this.beta = beta; this.t = null; this.dx = 0; }
+  reset() { this.t = null; }
+  filter(x, t, k = 1) {
+    if (this.t === null) { this.x = x; this.dx = 0; this.t = t; return x; }
+    const dt = Math.max((t - this.t) / 1000, 1e-3);
+    this.dx += alphaOf(2.5, dt) * ((x - this.x) / dt - this.dx);
+    const cut = (this.minCut + this.beta * Math.abs(this.dx)) / k;
+    this.x += alphaOf(cut, dt) * (x - this.x);
+    this.t = t; return this.x;
+  }
+}
+let qf = null, qT = 0;
+function filterQuat(q, t, k) {
+  if (!qf) { qf = q.clone(); qT = t; return qf; }
+  if (qf.dot(q) < 0) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
+  const dt = Math.max((t - qT) / 1000, 1e-3);
+  const speed = 2 * Math.acos(Math.min(1, Math.abs(qf.dot(q)))) / dt;
+  qf.slerp(q, alphaOf((4 + 2.5 * speed) / k, dt)); qT = t; return qf;
+}
+
+/* ---------- parts & modes ---------- */
+const LEAD = 0.045;
+const makePart = g => {
+  g.visible = false; scene.add(g);
+  return {g, tp: new THREE.Vector3(), tw: 1, valid: false, fx: new OneEuro(6, 0.12), fy: new OneEuro(6, 0.12), fw: new OneEuro(3, 0.03)};
+};
+const nose = makePart(noseGroup);
+const eyes = makePart(eyesGroup);
+const earRight = makePart(earPlateGroup);
+const earLeft = makePart(ironEarGroup);
+const PARTS = {nose: [nose], eyes: [eyes], earR: [earRight], earL: [earLeft]};
+
+function resetFilters() { qf = null; for (const k in PARTS) PARTS[k].forEach(p => { p.fx.reset(); p.fy.reset(); p.fw.reset(); }); }
+function hideAll() { for (const k in PARTS) PARTS[k].forEach(p => { p.g.visible = false; p.valid = false; }); }
+function setMode(m) {
+  mode = m; hideAll(); resetFilters();
+  document.querySelectorAll('.nose-only').forEach(e => e.style.display = m === 'nose' ? '' : 'none');
+  updateNightGlow();
+}
+
+/* ---------- face landmarker (AR pages) ---------- */
+const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+let landmarker = null, lmPromise = null;
+async function initLandmarker() {
+  const fileset = await getFileset();
+  const make = delegate => FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: {modelAssetPath: MODEL, delegate},
+    runningMode: 'VIDEO', numFaces: 1, outputFacialTransformationMatrixes: true
+  });
+  try { landmarker = await make('GPU'); } catch (e) { landmarker = await make('CPU'); }
+}
+function preloadLandmarker() {
+  if (!lmPromise) lmPromise = initLandmarker().catch(e => { lmPromise = null; throw e; });
+  return lmPromise;
+}
+
+let miss = 0;
+function update(r, t) {
+  const lm = r.faceLandmarks && r.faceLandmarks[0];
+  const mx = r.facialTransformationMatrixes && r.facialTransformationMatrixes[0];
+  if (!mode) return;
+  if (!lm || !mx) { if (++miss > 6) { hideAll(); resetFilters(); } return; }
+  miss = 0;
+  const W = innerWidth, H = innerHeight, vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.max(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+  const Q = i => ({x: lm[i].x * vw * s + ox, y: H - (lm[i].y * vh * s + oy), z: lm[i].z * vw * s});
+  const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  const sf = S.size / 1.35;
+  const m = new THREE.Matrix4().fromArray(mx.data);
+  const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3();
+  m.decompose(p0, q0, s0);
+  const q = filterQuat(q0, t, S.smooth);
+  const place = (p, x, y, w, ox, oy, oz) => {
+    const px = p.fx.filter(x, t, S.smooth) + p.fx.dx * LEAD;
+    const py = p.fy.filter(y, t, S.smooth) + p.fy.dx * LEAD;
+    const ww = p.fw.filter(w, t, S.smooth);
+    const off = new THREE.Vector3(ox * ww, oy * ww, oz * ww).applyQuaternion(q);
+    p.tp.set(px + off.x, py + off.y, 0); p.tw = ww; p.valid = true; return p;
+  };
+  const face = d3(Q(234), Q(454));
+  if (mode === 'nose') {
+    const w = (0.5 * d3(Q(129), Q(358)) + 0.5 * 0.29 * face) * S.size;
+    const tip = Q(1);
+    place(nose, tip.x, tip.y, w, 0, S.up, S.fwd);
+  } else if (mode === 'eyes') {
+    const bridge = Q(6);
+    place(eyes, bridge.x, bridge.y, 0.52 * face * sf, 0, S.up - 0.08, S.fwd);
+  } else if (mode === 'earR') {
+    const a = Q(234);
+    place(earRight, a.x, a.y, 0.375 * face * sf, -0.1, S.up - 0.13, S.fwd - 0.2);
+  } else if (mode === 'earL') {
+    const a = Q(454);
+    place(earLeft, a.x, a.y, 0.42 * face * sf, 0.08, S.up - 0.12, S.fwd - 0.16);
+  }
+}
+
+let lastT = -1, lastFrame = performance.now();
+function loop() {
+  requestAnimationFrame(loop);
+  const now = performance.now(), dt = Math.min((now - lastFrame) / 1000, 0.1); lastFrame = now;
+  if (homeVisible()) return;
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastT) {
+    lastT = video.currentTime;
+    update(landmarker.detectForVideo(video, now), now);
+  }
+  if (mode === 'eyes') drawScreenEye(now / 1000);
+  const k = 1 - Math.exp(-dt * 55);
+  for (const p of (PARTS[mode] || [])) {
+    if (!p.valid) continue;
+    if (!p.g.visible) { p.g.position.copy(p.tp); p.g.quaternion.copy(qf); p.g.scale.setScalar(p.tw); p.g.visible = true; }
+    else {
+      p.g.position.lerp(p.tp, k);
+      p.g.quaternion.slerp(qf, k);
+      p.g.scale.setScalar(p.g.scale.x + (p.tw - p.g.scale.x) * k);
+    }
+    glowLight.position.set(p.g.position.x, p.g.position.y, 260);
+  }
+  renderer.render(scene, cam);
+}
+
+/* =========================================================
+   3. NAVIGATION HOME <-> AR
+   ========================================================= */
+let running = false;
+function showAR(on) {
+  startEl.classList.toggle('hidden', on);
+  $('#hud').style.display = on ? 'flex' : 'none';
+  $('#change').style.display = on ? 'block' : 'none';
+  $('#night').style.display = on ? 'block' : 'none';
+  if (!on) $('#panel').style.display = 'none';
+}
+
+async function enterAR(m) {
+  const err = $('#err'); err.textContent = '';
+  setMode(m);
+  if (!camStream) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      err.textContent = "Camera unavailable. Open this link in Safari or Chrome over HTTPS."; return;
+    }
+    if (!await openCamera()) {
+      err.textContent = "Camera blocked. Allow it in your browser settings and reload."; return;
+    }
+  }
+  showAR(true);
+  if (!landmarker) {
+    $('#loading').textContent = 'Loading face tracking…';
+    $('#loading').style.display = 'flex';
+    try { await preloadLandmarker(); }
+    catch (e) { $('#loading').textContent = "Face tracking failed to load. Check your connection and reload."; return; }
+    $('#loading').style.display = 'none';
+  }
+  if (!running) { running = true; loop(); }
+}
+
+document.querySelectorAll('.choice').forEach(b => b.onclick = () => enterAR(b.dataset.m));
+
+$('#change').onclick = async () => {
+  showAR(false);
+  hideAll();
+  if (camStream && await ensureDetector()) { homeTracking = 'camera'; startHomeLoop(); }
+};
+
+/* ---------- snapshot ---------- */
+$('#shot').onclick = () => {
+  const dpr = Math.min(devicePixelRatio, 2), W = innerWidth * dpr, H = innerHeight * dpr;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.save();
+  x.translate(W, 0); x.scale(-1, 1);
+  if (nightActive) x.filter = 'brightness(0.26) contrast(1.22) saturate(0.75)';
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh);
+  x.drawImage(video, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s);
+  x.restore();
+  x.save();
+  x.translate(W, 0); x.scale(-1, 1);
+  renderer.render(scene, cam);
+  x.drawImage(glCanvas, 0, 0, W, H);
+  x.restore();
+  const f = $('#flash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  c.toBlob(async blob => {
+    const file = new File([blob], 'hypnotize-me-baby.png', {type: 'image/png'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file]}); return; } catch (e) {} }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hypnotize-me-baby.png'; a.click();
+  }, 'image/png');
+};
+
+/* ---------- boot ---------- */
+initHomeTracking();
+scheduleNextBlink();
+requestAnimationFrame(renderHomeHead);
+</script>
+</body>
+</html>
